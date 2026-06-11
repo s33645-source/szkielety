@@ -29,6 +29,7 @@ namespace WebApplication1.Controllers
                 return NotFound(e.Message);
             }
         }
+        
 
         [HttpPost]
         public async Task<IActionResult> postVendor(PostVendorDto vendor)
@@ -45,6 +46,34 @@ namespace WebApplication1.Controllers
             catch (ConflictException e)
             {
                 return Conflict(e.Message);
+            }
+        }
+
+        [HttpPut("{code}")]
+        public async Task<IActionResult> PutVendor(string code, PutVendorDto vendor)
+        {
+            try
+            {
+                await _dbService.UpdateVendor(code, vendor);
+                return NoContent();
+            }
+            catch (NotFoundException e)
+            {
+                return NotFound(e.Message);
+            }
+        }
+
+        [HttpDelete("{code}")]
+        public async Task<IActionResult> DeleteVendor(string code)
+        {
+            try
+            {
+                await _dbService.DeleteVendor(code);
+                return NoContent();
+            }
+            catch (NotFoundException e)
+            {
+                return NotFound(e.Message);
             }
         }
     }

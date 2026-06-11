@@ -10,3 +10,37 @@ connectionString->Service->Controller
 404 NOT FOUND zasób z URL-a/żądania nie istnieje (np. produkt o podanym id przy POST)
 409 CONFLICT konflikt ze stanem bazy (np. vendor o tym kodzie już istnieje)
 Properties -> launch settings -> launchBrowser=true
+
+
+    #   bez transakcji
+await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand();
+        command.Connection = connection;
+        
+        
+    #   z transakcją
+await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var command = new SqlCommand();
+        command.Connection = connection;
+        command.Transaction = transaction as SqlTransaction;
+        
+        
+        # odczytywanie z select
+       await using var reader = await command.ExecuteReaderAsync();
+               var codeOrdinal     = reader.GetOrdinal("Code");
+               var.....
+               
+               while (await reader.ReadAsync())
+               {
+                   var code = reader.GetString(codeOrdinal);
+                   
+                   new Cos{
+                    Id = reader.GetInt32(0),
+                     Code = code,
+                    ... itd
+                   }
+
+               }

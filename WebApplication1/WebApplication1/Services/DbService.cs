@@ -11,7 +11,88 @@ public class DbService : IDbService
     {
         _connectionString = config.GetConnectionString("DefaultConnection")?? string.Empty;
     }
-    
+    public async Task<GetMakersById> GetMakerById(int id)
+    {
+        var query = """
+                    select m.Id as mId,
+                    m.Name as mName,
+                    p.Id as pId,
+                    p.name as pName,
+                    p.description as pDescription,
+                    p.stickerprice as pStickerPrice,
+                    pt.Id as ptId,
+                    pt.Name as ptName,
+                    v.Code as vCode,
+                    v.Name as vName,
+                    vp.Amount as vpAmount,
+                    vp.PricePerUnit as vpPricePerUnit from makers m join Products p on p.MakerId=m.Id
+                    join ProductTypes pt on pt.Id=p.ProductTypeId
+                    join VendorProducts vp on vp.ProductId=p.Id
+                    join Vendors v on v.Code=vp.VendorCode
+                    where m.Id=@id
+                    """;
+        var isMaker="SELECT name FROM MAKERS WHERE Id=@id";
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand();
+        command.Connection = connection;
+        command.CommandText = isMaker;
+        command.Parameters.AddWithValue("@id", id);
+        var makerName=await command.ExecuteScalarAsync();
+        if(makerName is null)throw new NotFoundException("Maker not found");
+        command.Parameters.Clear();
+        command.CommandText = query;
+        command.Parameters.AddWithValue("@id", id);
+        await using var reader = await command.ExecuteReaderAsync();
+        var mName=reader.GetOrdinal("mName");
+        var pId=reader.GetOrdinal("pId");
+        var pName=reader.GetOrdinal("pName");
+        var pDescription=reader.GetOrdinal("pDescription");
+        var pStickerPrice=reader.GetOrdinal("pStickerPrice");
+        var ptId=reader.GetOrdinal("ptId");
+        var ptName=reader.GetOrdinal("ptName");
+        var vCode=reader.GetOrdinal("vCode");
+        var vName=reader.GetOrdinal("vName");
+        var vpAmount=reader.GetOrdinal("vpAmount");
+        var vpPricePerUnit=reader.GetOrdinal("vpPricePerUnit");
+        
+        
+        var maker=new GetMakersById
+        {
+            Id=id,
+            Name=(string)makerName,
+            Products = new List<GetMakerProducts>()
+        };
+        while (await reader.ReadAsync())
+        {
+           var product=maker.Products.FirstOrDefault(p => p.Id==reader.GetInt32(pId));
+           if (product is null)
+           {
+               product = new GetMakerProducts
+               {
+                   Id = reader.GetInt32(pId),
+                   Name = reader.GetString(pName),
+                   Description = reader.IsDBNull(pDescription) ? null : reader.GetString(pDescription),
+                   StickerPrice = reader.GetDecimal(pStickerPrice),
+                   ProductType = new ProductType
+                   {
+                       Id = reader.GetInt32(ptId),
+                       Name = reader.GetString(ptName)
+                   },
+                   Vendors = new List<GetVendors>()
+               };
+               maker.Products.Add(product);
+           }
+                  product.Vendors.Add(new GetVendors
+                   {
+                       Code = reader.GetString(vCode),
+                       Name = reader.GetString(vName),
+                       Amount = reader.GetInt32(vpAmount),
+                       PricePerUnit = reader.GetDecimal(vpPricePerUnit)
+                   });
+        }
+        return maker;
+    }
     public async Task<List<GetVendorsDto>> GetVendors(string? name)
     {
         var query = """
@@ -115,7 +196,7 @@ public class DbService : IDbService
         
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync();
-        await using var transaction = connection.BeginTransaction();
+        await using var transaction = await connection.BeginTransactionAsync();
         await using var command = new SqlCommand();
         command.Connection = connection;
         command.Transaction = transaction as SqlTransaction;
@@ -147,9 +228,76 @@ public class DbService : IDbService
                     command.Parameters.AddWithValue("@pricePerUnit", product.PricePerUnit);
                     await command.ExecuteNonQueryAsync();
                 }
-                
-                await transaction.CommitAsync();
             }
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
+    public async Task UpdateVendor(string code, PutVendorDto vendor)
+    {
+        var findVendor = "SELECT 1 FROM Vendors WHERE Code=@code";
+        var updateVendor = """
+                           update Vendors set Name=@name
+                           where Code=@code
+                           """;
+
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var command = new SqlCommand();
+        command.Connection = connection;
+        command.Transaction = transaction as SqlTransaction;
+        try
+        {
+            command.CommandText = findVendor;
+            command.Parameters.AddWithValue("@code", code);
+            if(await command.ExecuteScalarAsync() is null)throw new NotFoundException("Vendor not found");
+
+            command.CommandText = updateVendor;
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("@code", code);
+            command.Parameters.AddWithValue("@name", vendor.Name);
+            await command.ExecuteNonQueryAsync();
+
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
+    public async Task DeleteVendor(string code)
+    {
+        var findVendor = "SELECT 1 FROM Vendors WHERE Code=@code";
+        var deleteOffers = "delete from VendorProducts where VendorCode=@code";
+        var deleteVendor = "delete from Vendors where Code=@code";
+
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var command = new SqlCommand();
+        command.Connection = connection;
+        command.Transaction = transaction as SqlTransaction;
+        try
+        {
+            command.CommandText = findVendor;
+            command.Parameters.AddWithValue("@code", code);
+            if(await command.ExecuteScalarAsync() is null)throw new NotFoundException("Vendor not found");
+
+            command.CommandText = deleteOffers;
+            await command.ExecuteNonQueryAsync();
+
+            command.CommandText = deleteVendor;
+            await command.ExecuteNonQueryAsync();
+
+            await transaction.CommitAsync();
         }
         catch
         {
