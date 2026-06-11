@@ -1,0 +1,12 @@
+aspnetcore
+sqlClient
+swaggerUI
+(localdb)\MSSQLLocalDB
+connectionString->Service->Controller
+200 OK udany GET (też z pustą listą!)
+201 CREATED udany POST — zasób utworzony
+204 NO CONTENT udany PUT/DELETE bez treści odpowiedzi
+400 BAD REQUEST niepoprawne dane wejściowe (np. ujemny amount, brak wymaganego pola)
+404 NOT FOUND zasób z URL-a/żądania nie istnieje (np. produkt o podanym id przy POST)
+409 CONFLICT konflikt ze stanem bazy (np. vendor o tym kodzie już istnieje)
+Properties -> launch settings -> launchBrowser=true
